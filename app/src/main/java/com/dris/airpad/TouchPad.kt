@@ -2,6 +2,8 @@ package com.dris.airpad
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.view.MotionEvent
 import android.view.View
@@ -25,6 +27,29 @@ class TouchPad(ctx: Context, private val hid: WifiLink) : View(ctx) {
     private var scrollAcc = 0f
 
     var speed = 1.3f
+
+    private val d = resources.displayMetrics.density
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF37474F.toInt() }
+    private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF607D8B.toInt()
+        textSize = 11 * d
+    }
+
+    override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        val gap = 24 * d
+        var y = gap
+        while (y < height - gap / 2) {
+            var x = gap
+            while (x < width - gap / 2) {
+                c.drawCircle(x, y, 1.5f * d, dot)
+                x += gap
+            }
+            y += gap
+        }
+        c.drawText("1 finger: move  •  tap: click", 16 * d, height - 36 * d, hint)
+        c.drawText("2 fingers: scroll  •  2-tap: right click", 16 * d, height - 18 * d, hint)
+    }
 
     init {
         background = GradientDrawable().apply {

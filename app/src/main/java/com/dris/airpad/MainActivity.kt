@@ -249,9 +249,17 @@ class MainActivity : Activity() {
         }
         col.addView(speedRow, LinearLayout.LayoutParams(MATCH, WRAP))
 
-        col.addView(pad, LinearLayout.LayoutParams(MATCH, 0, 1f).apply {
-            setMargins(dp(3), dp(3), dp(3), dp(3))
-        })
+        val strip = ScrollStrip(this, link, prefs)
+        val padRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(pad, LinearLayout.LayoutParams(0, MATCH, 1f).apply {
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            })
+            addView(strip, LinearLayout.LayoutParams(dp(56), MATCH).apply {
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            })
+        }
+        col.addView(padRow, LinearLayout.LayoutParams(MATCH, 0, 1f))
         val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val defs = listOf(Triple("Left", 1, 2f), Triple("Middle", 4, 1f), Triple("Right", 2, 2f))
         for ((label, mask, w) in defs) {
@@ -516,11 +524,12 @@ class MainActivity : Activity() {
                 setPadding(dp(6), dp(6), dp(6), dp(6))
             })
         }
-        col.addView(rowOf(t("Power", 0x08), t("Input", 0x0B), t("Mute", 0x09)))
+        col.addView(rowOf(t("Mute", 0x09), t("Input", 0x0B), t("Power", 0x08)))
         col.addView(rowOf(t("Vol +", 0x02), t("Vol −", 0x03), t("CH +", 0x00), t("CH −", 0x01)))
         col.addView(rowOf(spacer(), t("▲", 0x40), spacer()))
         col.addView(rowOf(t("◀", 0x07), t("OK", 0x44), t("▶", 0x06)))
         col.addView(rowOf(spacer(), t("▼", 0x41), spacer()))
+        col.addView(rowOf(spacer(), spacer(), t("Exit", 0x5B)))
         col.addView(rowOf(t("Back", 0x28), t("Home", 0x7C), t("Menu", 0x43)))
         col.addView(rowOf(t("1", 0x11), t("2", 0x12), t("3", 0x13)))
         col.addView(rowOf(t("4", 0x14), t("5", 0x15), t("6", 0x16)))
