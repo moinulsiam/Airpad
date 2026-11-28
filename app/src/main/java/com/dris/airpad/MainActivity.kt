@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
@@ -57,6 +58,7 @@ class MainActivity : Activity() {
 
     private var modMask = 0
     private val modBtns = HashMap<Int, Button>()
+    private val tabBtns = ArrayList<Button>()
     private var prev = ""
     private var suppress = false
     private var live = true
@@ -120,10 +122,10 @@ class MainActivity : Activity() {
         setOnClickListener { act() }
     }
 
-    private fun rowOf(vararg v: View): LinearLayout = LinearLayout(this).apply {
+    private fun rowOf(vararg v: View, h: Int = 52): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         for (x in v) {
-            addView(x, LinearLayout.LayoutParams(0, dp(52), 1f).apply {
+            addView(x, LinearLayout.LayoutParams(0, dp(h), 1f).apply {
                 setMargins(dp(3), dp(3), dp(3), dp(3))
             })
         }
@@ -151,12 +153,12 @@ class MainActivity : Activity() {
             btn("PIN / IP") { settings() },
             btn("Find PC") { link.findPc() }
         ))
-        root.addView(rowOf(
-            btn("Touchpad") { show(0) },
-            btn("Keyboard") { show(1) },
-            btn("TV") { show(2) },
-            btn("Files") { show(3) }
-        ))
+        tabBtns.clear()
+        val tabNames = listOf("Touchpad", "Keyboard", "TV", "Files")
+        for ((idx, name) in tabNames.withIndex()) {
+            tabBtns.add(btn(name) { show(idx) })
+        }
+        root.addView(rowOf(*tabBtns.toTypedArray()))
 
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
@@ -174,6 +176,12 @@ class MainActivity : Activity() {
     }
 
     private fun show(i: Int) {
+        for ((idx, b) in tabBtns.withIndex()) {
+            val on = idx == i
+            b.background = round(if (on) ACTIVE else NORMAL)
+            b.setTextColor(if (on) Color.WHITE else 0xFF90A4AE.toInt())
+            b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+        }
         tabPad.visibility = if (i == 0) View.VISIBLE else View.GONE
         tabKeys.visibility = if (i == 1) View.VISIBLE else View.GONE
         tabTv.visibility = if (i == 2) View.VISIBLE else View.GONE
@@ -511,7 +519,67 @@ class MainActivity : Activity() {
     }
 
     // ------------------------------------------------------------ TV remote tab (LG, IR)
-    private fun t(label: String, cmd: Int): Button = btn(label) { ir.send(cmd) }
+    private fun t(label: String, cmd: Int, color: Int = NORMAL): Button {
+        val b = btn(label) { ir.send(cmd) }
+        b.background = round(color)
+        return b
+    }
+
+    /** Press = send once; keep holding = repeat (for volume / channel). */
+    private fun holdBtn(label: String, cmd: Int): Button {
+        val b = Button(this)
+        b.text = label
+        b.textSize = 26f
+        b.isAllCaps = false
+        b.setTextColor(0xFF90CAF9.toInt())
+        b.setBackgroundColor(Color.TRANSPARENT)
+        var running = false
+        val r = object : Runnable {
+            override fun run() {
+                if (running) {
+                    ir.send(cmd)
+                    ui.postDelayed(this, 170)
+                }
+            }
+        }
+        b.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    running = true
+                    v.alpha = 0.5f
+                    ir.send(cmd)
+                    ui.postDelayed(r, 400)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    running = false
+                    ui.removeCallbacks(r)
+                    v.alpha = 1f
+                }
+            }
+            true
+        }
+        return b
+    }
+
+    private fun rocker(title: String, plus: Int, minus: Int): LinearLayout {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.gravity = Gravity.CENTER_HORIZONTAL
+        box.background = GradientDrawable().apply {
+            setColor(0xFF16293B.toInt())
+            cornerRadius = dp(26).toFloat()
+            setStroke(dp(1), 0xFF1565C0.toInt())
+        }
+        box.addView(holdBtn("+", plus), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        box.addView(TextView(this).apply {
+            text = title
+            textSize = 12f
+            setTextColor(0xFF90CAF9.toInt())
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        box.addView(holdBtn("−", minus), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        return box
+    }
 
     private fun buildTv(): View {
         val sv = ScrollView(this)
@@ -524,17 +592,44 @@ class MainActivity : Activity() {
                 setPadding(dp(6), dp(6), dp(6), dp(6))
             })
         }
-        col.addView(rowOf(t("Mute", 0x09), t("Input", 0x0B), t("Power", 0x08)))
-        col.addView(rowOf(t("Vol +", 0x02), t("Vol −", 0x03), t("CH +", 0x00), t("CH −", 0x01)))
-        col.addView(rowOf(spacer(), t("▲", 0x40), spacer()))
-        col.addView(rowOf(t("◀", 0x07), t("OK", 0x44), t("▶", 0x06)))
-        col.addView(rowOf(spacer(), t("▼", 0x41), spacer()))
-        col.addView(rowOf(spacer(), spacer(), t("Exit", 0x5B)))
-        col.addView(rowOf(t("Back", 0x28), t("Home", 0x7C), t("Menu", 0x43)))
-        col.addView(rowOf(t("1", 0x11), t("2", 0x12), t("3", 0x13)))
-        col.addView(rowOf(t("4", 0x14), t("5", 0x15), t("6", 0x16)))
-        col.addView(rowOf(t("7", 0x17), t("8", 0x18), t("9", 0x19)))
-        col.addView(rowOf(spacer(), t("0", 0x10), spacer()))
+
+        col.addView(rowOf(t("Mute", 0x09), t("Input", 0x0B), t("Power", 0x08, 0xFF7F1D1D.toInt())))
+
+        val dpad = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(rowOf(spacer(), t("▲", 0x40), spacer(), h = 46))
+            addView(rowOf(t("◀", 0x07), t("OK", 0x44, 0xFF455A64.toInt()), t("▶", 0x06), h = 46))
+            addView(rowOf(spacer(), t("▼", 0x41), spacer(), h = 46))
+        }
+        val zone = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(30).toFloat()
+                setStroke(dp(1), 0xFF1565C0.toInt(), dp(4).toFloat(), dp(3).toFloat())
+            }
+            addView(rocker("CH", 0x00, 0x01), LinearLayout.LayoutParams(0, MATCH, 1f).apply {
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            })
+            addView(rocker("VOL", 0x02, 0x03), LinearLayout.LayoutParams(0, MATCH, 1f).apply {
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            })
+        }
+        val mid = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        mid.addView(dpad, LinearLayout.LayoutParams(0, WRAP, 1f))
+        mid.addView(zone, LinearLayout.LayoutParams(dp(124), dp(184)).apply {
+            setMargins(dp(3), dp(6), dp(3), dp(6))
+        })
+        col.addView(mid, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        col.addView(rowOf(t("Exit", 0x5B), t("Home", 0x7C), t("Back", 0x28)))
+        col.addView(rowOf(t("1", 0x11), t("2", 0x12), t("3", 0x13), h = 44))
+        col.addView(rowOf(t("4", 0x14), t("5", 0x15), t("6", 0x16), h = 44))
+        col.addView(rowOf(t("7", 0x17), t("8", 0x18), t("9", 0x19), h = 44))
+        col.addView(rowOf(spacer(), t("0", 0x10), spacer(), h = 44))
 
         sv.addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
         return sv

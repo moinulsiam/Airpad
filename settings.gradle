@@ -4,6 +4,10 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
+    plugins {
+        id 'com.android.application' version '8.5.0'
+        id 'org.jetbrains.kotlin.android' version '1.9.24'
+    }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
@@ -12,5 +16,9 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
+
 rootProject.name = "AirPad"
+// Unique build-file names so the root and app files can never be mixed up
+rootProject.buildFileName = 'root.gradle'
 include ':app'
+project(':app').buildFileName = 'app.gradle'
