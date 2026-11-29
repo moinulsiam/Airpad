@@ -59,6 +59,16 @@ class MainActivity : Activity() {
     private var modMask = 0
     private val modBtns = HashMap<Int, Button>()
     private val tabBtns = ArrayList<Button>()
+    private lateinit var lg: LgTv
+    private lateinit var tvStatus: TextView
+    private lateinit var tvEdit: EditText
+    private lateinit var remoteTop: View
+    private lateinit var typingTop: View
+    private lateinit var numpad: View
+    private val tvModeBtns = ArrayList<Button>()
+    private var tvLive = true
+    private var tvSuppress = false
+    private val syncRunner = Runnable { lg.setText(tvEdit.text.toString()) }
     private var prev = ""
     private var suppress = false
     private var live = true
@@ -90,6 +100,12 @@ class MainActivity : Activity() {
             }
         }
         link.onPending = { transfer.pull() }
+        lg = LgTv(this) { text, ok ->
+            ui.post {
+                tvStatus.text = text
+                tvStatus.background = round(if (ok) 0xFF2E7D32.toInt() else 0xFF5D4037.toInt())
+            }
+        }
         ir = IrRemote(this)
         buildUi()
         link.start()
@@ -101,6 +117,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         ui.removeCallbacks(ticker)
         link.stop()
+        lg.close()
         super.onDestroy()
     }
 
@@ -581,6 +598,152 @@ class MainActivity : Activity() {
         return box
     }
 
+    private fun highlight(list: List<Button>, sel: Int) {
+        for ((idx, b) in list.withIndex()) {
+            val on = idx == sel
+            b.background = round(if (on) ACTIVE else NORMAL)
+            b.setTextColor(if (on) Color.WHITE else 0xFF90A4AE.toInt())
+            b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    private fun setTvMode(i: Int) {
+        remoteTop.visibility = if (i == 0) View.VISIBLE else View.GONE
+        numpad.visibility = if (i == 0) View.VISIBLE else View.GONE
+        typingTop.visibility = if (i == 1) View.VISIBLE else View.GONE
+        highlight(tvModeBtns, i)
+        if (i == 1) {
+            lg.connect()
+        } else if (content.windowToken != null) {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(content.windowToken, 0)
+        }
+    }
+
+    private fun tvEnter() {
+        ui.removeCallbacks(syncRunner)
+        if (tvLive) lg.setText(tvEdit.text.toString())
+        lg.enter()
+    }
+
+    private fun tvDelete() {
+        val e = tvEdit.text
+        if (e.isNotEmpty()) {
+            e.delete(e.length - 1, e.length)
+        } else {
+            lg.deleteChars(1)
+        }
+    }
+
+    private fun tvSettings() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), 0)
+        }
+        val ipE = EditText(this).apply {
+            hint = "LG TV IP address"
+            setText(lg.host)
+        }
+        val findBtn = Button(this).apply {
+            text = "Find TV automatically"
+            isAllCaps = false
+        }
+        findBtn.setOnClickListener {
+            findBtn.text = "Searching..."
+            lg.discover { list ->
+                ui.post {
+                    findBtn.text = "Find TV automatically"
+                    if (list.isNotEmpty()) {
+                        ipE.setText(list[0])
+                    } else {
+                        Toast.makeText(this, "No TV found. Type the IP shown in the TV's network settings.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        box.addView(ipE)
+        box.addView(findBtn)
+        AlertDialog.Builder(this)
+            .setTitle("LG TV connection")
+            .setMessage("Phone and TV must be on the same WiFi. The first time, accept the request that appears on the TV.")
+            .setView(box)
+            .setPositiveButton("Connect") { _, _ -> lg.setHost(ipE.text.toString()) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun buildTyping(): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        tvStatus = TextView(this).apply {
+            text = "TV not connected - tap here to set up"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = round(0xFF5D4037.toInt())
+            setOnClickListener { tvSettings() }
+        }
+        box.addView(tvStatus, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+            setMargins(dp(3), dp(3), dp(3), dp(3))
+        })
+
+        tvEdit = EditText(this).apply {
+            hint = "Type here - it goes into the TV text box"
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFF90A4AE.toInt())
+            minLines = 3
+            maxLines = 5
+            gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    if (tvSuppress) return
+                    val t = s?.toString() ?: ""
+                    if (t.contains('\n')) {
+                        val cleaned = t.replace("\n", "")
+                        tvSuppress = true
+                        setText(cleaned)
+                        setSelection(cleaned.length)
+                        tvSuppress = false
+                        tvEnter()
+                        return
+                    }
+                    if (tvLive) {
+                        ui.removeCallbacks(syncRunner)
+                        ui.postDelayed(syncRunner, 120)
+                    }
+                }
+            })
+        }
+        box.addView(tvEdit, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+            setMargins(dp(3), dp(3), dp(3), dp(3))
+        })
+
+        val liveBtn = btn("Live: ON") {}
+        liveBtn.setOnClickListener {
+            tvLive = !tvLive
+            liveBtn.text = if (tvLive) "Live: ON" else "Live: OFF"
+        }
+        box.addView(rowOf(
+            liveBtn,
+            btn("Send ▶") {
+                ui.removeCallbacks(syncRunner)
+                lg.setText(tvEdit.text.toString())
+            },
+            btn("Clear") { tvEdit.setText("") }
+        ))
+        box.addView(rowOf(
+            btn("⌫ Delete") { tvDelete() },
+            btn("↵ Enter / Search") { tvEnter() }
+        ))
+        return box
+    }
+
     private fun buildTv(): View {
         val sv = ScrollView(this)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -593,7 +756,15 @@ class MainActivity : Activity() {
             })
         }
 
-        col.addView(rowOf(t("Mute", 0x09), t("Input", 0x0B), t("Power", 0x08, 0xFF7F1D1D.toInt())))
+        tvModeBtns.clear()
+        tvModeBtns.add(btn("Remote") { setTvMode(0) })
+        tvModeBtns.add(btn("Typing") { setTvMode(1) })
+        col.addView(rowOf(*tvModeBtns.toTypedArray(), h = 44))
+
+        remoteTop = rowOf(t("Mute", 0x09), t("Input", 0x0B), t("Power", 0x08, 0xFF7F1D1D.toInt()))
+        typingTop = buildTyping()
+        col.addView(remoteTop)
+        col.addView(typingTop)
 
         val dpad = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -626,12 +797,19 @@ class MainActivity : Activity() {
         col.addView(mid, LinearLayout.LayoutParams(MATCH, WRAP))
 
         col.addView(rowOf(t("Exit", 0x5B), t("Home", 0x7C), t("Back", 0x28)))
-        col.addView(rowOf(t("1", 0x11), t("2", 0x12), t("3", 0x13), h = 44))
-        col.addView(rowOf(t("4", 0x14), t("5", 0x15), t("6", 0x16), h = 44))
-        col.addView(rowOf(t("7", 0x17), t("8", 0x18), t("9", 0x19), h = 44))
-        col.addView(rowOf(spacer(), t("0", 0x10), spacer(), h = 44))
+
+        val nums = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(rowOf(t("1", 0x11), t("2", 0x12), t("3", 0x13), h = 44))
+            addView(rowOf(t("4", 0x14), t("5", 0x15), t("6", 0x16), h = 44))
+            addView(rowOf(t("7", 0x17), t("8", 0x18), t("9", 0x19), h = 44))
+            addView(rowOf(spacer(), t("0", 0x10), spacer(), h = 44))
+        }
+        numpad = nums
+        col.addView(nums)
 
         sv.addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
+        setTvMode(0)
         return sv
     }
 }
