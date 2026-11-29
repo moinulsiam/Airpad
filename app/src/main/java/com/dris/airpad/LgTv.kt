@@ -52,7 +52,7 @@ class LgTv(private val ctx: Context, private val onState: (String, Boolean) -> U
         openSocket(true, epoch)
     }
 
-    fun setHost(h: String) {
+    fun useHost(h: String) {
         val nh = h.trim()
         if (nh != host) {
             key = ""

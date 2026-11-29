@@ -667,7 +667,7 @@ class MainActivity : Activity() {
             .setTitle("LG TV connection")
             .setMessage("Phone and TV must be on the same WiFi. The first time, accept the request that appears on the TV.")
             .setView(box)
-            .setPositiveButton("Connect") { _, _ -> lg.setHost(ipE.text.toString()) }
+            .setPositiveButton("Connect") { _, _ -> lg.useHost(ipE.text.toString()) }
             .setNegativeButton("Cancel", null)
             .show()
     }
